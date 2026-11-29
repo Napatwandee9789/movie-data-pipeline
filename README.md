@@ -28,17 +28,21 @@
   - [7. Repository Structure](#7-repository-structure)
   - [8. Setup & Configuration](#8-setup--configuration)
 
+---
+
 ## TH-Version
 
-ระบบ Data Lakehouse แบบ Event-Driven ELT Pipeline บนสถาปัตยกรรม Serverless และ Container ดึงข้อมูลภาพยนตร์จาก TMDB API จัดเก็บลง AWS S3 แปลงข้อมูลเป็น Dimensional Model (Star Schema) บน AWS Athena ด้วย dbt Core ควบคุมการทำงานอัตโนมัติด้วย Apache Airflow บน AWS EC2 พร้อมระบบ Continuous Deployment (CD) ผ่าน GitHub Actions
+ระบบ **End-to-End Data Lakehouse** แบบ Event-Driven ELT Pipeline ที่ผสานการทำงานระหว่าง **Serverless Ingestion/Storage** และ **Containerized Orchestration** โดยดึงข้อมูลภาพยนตร์จาก TMDB API ผ่าน AWS Lambda และ SQS เพื่อจัดเก็บลง AWS S3 จากนั้นควบคุมการทำงานอัตโนมัติด้วย Apache Airflow และ dbt Core (Docker บน AWS EC2) เพื่อสั่งแปลงข้อมูลเป็น Dimensional Model (Star Schema) บน AWS Athena พร้อมระบบ Continuous Deployment (CD) ผ่าน GitHub Actions
+
+---
 
 ## 1. ที่มาและเป้าหมาย (Motivation & Objective)
 
 ระบบ Automated Data Lakehouse ที่พัฒนาขึ้นโดยใช้สถาปัตยกรรมแบบ Event-Driven และ ELT Pipeline สำหรับดึงข้อมูล แปลงข้อมูล และสร้างแบบจำลองข้อมูลภาพยนตร์จาก TMDB API เพื่อรองรับการวิเคราะห์ข้อมูลใน 3 มิติหลัก ได้แก่
 
-1. **การวิเคราะห์ผลประกอบการทางการเงินและรายได้ Box Office (Financial & Box Office Performance):** ครอบคลุมความสามารถในการทำกำไร การกระจายตัวของรายได้ ช่วงเวลาการเข้าฉายตามฤดูกาล และตลาดภาพยนตร์ระดับโลก
-2. **การวิเคราะห์เชิงลึกด้านแก่นเรื่องและประเด็นเนื้อหา (Narrative & Thematic Insights):** เพื่อติดตามวิวัฒนาการความถี่ของ Keyword กระแสหลักและค้นหาเอกลักษณ์เฉพาะตัวของแต่ละประเภทภาพยนตร์ผ่านการคำนวณ TF-IDF
-3. **การวิเคราะห์การมีส่วนร่วมและพฤติกรรมผู้ชมในช่วง 30 วันแรกหลังเข้าฉาย (30-Day Movie Engagement & Audience Behavior Analytics):** เพื่อติดตามแรงส่งความนิยม การเติบโตของยอดโหวตสะสม การทรงตัวของคะแนนรีวิว และการลดลงของกระแสความสนใจ (Hype Decay)
+1. **การวิเคราะห์ผลประกอบการและรายได้ Box Office (Financial & Box Office Performance):** เจาะลึกความสามารถในการทำกำไร โครงสร้างการกระจายตัวของรายได้ อิทธิพลของฤดูกาลเข้าฉาย และภาพรวมตลาดภาพยนตร์ระดับโลก
+2. **การวิเคราะห์แก่นเรื่องและแนวโน้มเนื้อหา (Narrative & Thematic Insights):** ติดตามวิวัฒนาการของ Keyword กระแสหลัก ควบคู่กับการค้นหาอัตลักษณ์เฉพาะตัวของภาพยนตร์แต่ละแนวผ่านการวิเคราะห์เชิงสถิติด้วย TF-IDF
+3. **การวิเคราะห์พฤติกรรมและการมีส่วนร่วมของผู้ชมใน 30 วันแรก (30-Day Audience Engagement & Behavior):** ประเมินแรงส่งด้านความนิยม การเติบโตของยอดโหวตสะสม เสถียรภาพของคะแนนรีวิว และอัตราการลดลงของกระแสความสนใจ (Hype Decay) หลังภาพยนตร์เข้าฉาย
 
 ระบบออกแบบตามแนวคิด **Decoupled Storage & Compute** บน AWS โดยใช้ Amazon S3 เป็นพื้นที่จัดเก็บข้อมูล, AWS Glue Data Catalog สำหรับจัดการ Metadata, Amazon Athena สำหรับการ Query ข้อมูล และ dbt Core สำหรับการแปลงและสร้างแบบจำลองข้อมูล พร้อมจัดการลำดับการทำงานของ Pipeline ด้วย Apache Airflow และใช้ GitHub Actions สำหรับทำ Continuous Deployment (CD) โดยอัตโนมัติ
 
@@ -103,12 +107,12 @@ Data Pipeline นี้บริหารจัดการและควบค
 * **กรณีไม่ใช่ (No):** ส่งต่อไปยัง **Task 6: `skip_monthly_transformation`** เพื่อจบการทำงานของ Pipeline ประจำวันทันที
 * **กรณีใช่ (Yes):** ส่งต่อไปยัง **Task 7: `trigger_dbt_monthly_models`** เพื่อประมวลผลรอบพิเศษประจำเดือน
 
-#### Task 6: `skip_monthly_transformation`
+#### Task 6: `skip_monthly_pre_aggregation`
 
 * ทำหน้าที่เป็น Dummy Task (ผ่าน `EmptyOperator`) สำหรับรองรับเส้นทางการทำงานกรณีที่ไม่ใช่วันแรกของเดือน
 * จบการทำงานของ Pipeline ประจำวันทันที โดยไม่สั่งรันโมเดลระดับเดือน เพื่อหลีกเลี่ยงการใช้ทรัพยากรและลดค่าใช้จ่ายในการคิวรีของ **AWS Athena \[I\]** โดยไม่จำเป็น
 
-#### Task 7: `trigger_dbt_monthly_models`
+#### Task 7: `trigger_dbt_monthly_pre_aggregation`
 
 * **Apache Airflow \[B\]** สั่งรันคำสั่ง **dbt Core \[K\]** สำหรับโมเดลรายเดือน
 * **dbt Core \[K\]** ส่งคำสั่ง SQL ไปสั่ง **AWS Athena \[I\]** ให้ประมวลผลโมเดล `fact_movie_keyword_tfidf` ใหม่ทั้งหมดทั้งคลังข้อมูล (Full Refresh ในรูปแบบ `materialized='table'`)
@@ -371,16 +375,17 @@ dbt test
 
 ## EN-Version
 
-An Event-Driven ELT Data Lakehouse built on a Serverless and Container architecture that ingests movie data from the TMDB API, stores it in AWS S3, transforms it into a Dimensional Model (Star Schema) on AWS Athena using dbt Core, orchestrates workflows with Apache Airflow on AWS EC2, and automates Continuous Deployment (CD) via GitHub Actions.
+An **End-to-End Data Lakehouse** designed as an Event-Driven ELT Pipeline combining **Serverless Ingestion/Storage** and **Containerized Orchestration**. It extracts movie data from the TMDB API via AWS Lambda and SQS into AWS S3, then automates workflows using Apache Airflow and dbt Core (Docker on AWS EC2) to transform the data into a Dimensional Model (Star Schema) on AWS Athena, complete with Continuous Deployment (CD) via GitHub Actions.
 
 ---
 
 ## 1. Motivation & Objective
 
 This Automated Data Lakehouse is designed using an Event-Driven architecture and ELT pipeline to ingest, transform, and model movie data from the TMDB API. It supports data analytics across three primary dimensions:
-1. **Financial & Box Office Performance:** Covering profitability, revenue distribution, seasonal release windows, and global box office markets.
-2. **Narrative & Thematic Insights:** Tracking the evolution of mainstream keyword frequencies and identifying genre-specific uniqueness via TF-IDF calculations.
-3. **30-Day Movie Engagement & Audience Behavior Analytics:** Monitoring popularity momentum, cumulative vote growth, rating stability, and hype decay during the first 30 days post-release.
+
+1. **Financial & Box Office Performance:** Dives deep into profitability, revenue distribution structures, release seasonality impacts, and global film market trends.
+2. **Narrative & Thematic Insights:** Tracks the evolution of mainstream keywords while uncovering the unique thematic identities of each film genre through TF-IDF statistical analysis.
+3. **30-Day Audience Engagement & Behavior:** Evaluates post-release popularity momentum, cumulative vote growth, rating stability, and hype decay rates during the first 30 days in theaters.
 
 The system follows a **Decoupled Storage & Compute** design on AWS—utilizing Amazon S3 for storage, AWS Glue Data Catalog for metadata management, Amazon Athena for querying, and dbt Core for data transformation and modeling. Pipeline workflows are orchestrated via Apache Airflow, while GitHub Actions handles automated Continuous Deployment (CD).
 
@@ -446,11 +451,11 @@ The entire data pipeline is managed and orchestrated by **Apache Airflow [B]**, 
 * **If No:** Routes to **Task 6: `skip_monthly_transformation`** to immediately conclude the daily pipeline.
 * **If Yes:** Routes to **Task 7: `trigger_dbt_monthly_models`** to execute monthly batch processing.
 
-#### Task 6: `skip_monthly_transformation`
+#### Task 6: `skip_monthly_pre_aggregation`
 * Serves as a dummy task (via `EmptyOperator`) handling non-first-of-month execution paths.
 * Terminates the daily pipeline immediately without running monthly models, avoiding unnecessary compute and **AWS Athena [I]** query costs.
 
-#### Task 7: `trigger_dbt_monthly_models`
+#### Task 7: `trigger_dbt_monthly_pre_aggregation`
 * **Apache Airflow [B]** triggers **dbt Core [K]** CLI commands for monthly models.
 * **dbt Core [K]** instructs **AWS Athena [I]** to perform a full refresh (`materialized='table'`) on `fact_movie_keyword_tfidf` across the entire warehouse.
 * **AWS Athena [I]** computes monthly movie summaries, including Monthly Aggregated Metrics, Monthly Popularity Trends, and Monthly Performance Indicators.
